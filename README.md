@@ -45,4 +45,6 @@ Para envio de e-mails no Render Free, use o Brevo no plano gratuito. Autentique 
 
 Adicione os dois subdomínios de um domínio que você já controla ao serviço e crie os registros CNAME correspondentes no Cloudflare. Confirme que os dois cabem na cota de domínios gratuitos do workspace Render. Use HTTPS nos dois endereços. Antes de divulgar a loja, complete um pedido de teste na vitrine, abra a confirmação por e-mail e confira o mesmo número no painel.
 
+Para manter o endereço atual no Cloudflare, configure `APP_PUBLIC_URL` no Render com a origem `workers.dev` da loja e deixe `APP_ADMIN_URL` vazio para usar `/painel` nesse mesmo endereço. Depois de verificar `/healthz` no Render, configure a variável `BACKEND_ORIGIN` no Worker com a origem HTTPS `onrender.com` do servidor. O `wrangler.jsonc` mantém a pasta `public` como origem da vitrine e o Worker encaminha as APIs e a impressão para o Node.js. Publique o Worker e verifique a vitrine, o login e a confirmação de um pedido pelo endereço público.
+
 O endereço em texto está pendente. Quando for confirmado, substitua `Endereço a confirmar` em `public/index.html`. O botão **Como chegar** já aponta para o link fornecido.
