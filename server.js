@@ -140,6 +140,9 @@ const server = createServer(async (request, response) => {
       }
     }
 
+    if (method === 'POST' && path === '/api/pedidos/whatsapp') {
+      return json(response, 201, await customers.checkoutWhatsapp(request, await readJson(request)));
+    }
     if (method === 'POST' && path === '/api/pedidos') {
       return json(response, 202, await customers.checkout(request, await readJson(request)));
     }

@@ -158,6 +158,10 @@ export function customerAuth(query) {
       await sendLink(request, email, 'pedido', JSON.stringify({ order, cpf, pin }));
       return { email };
     },
+    async checkoutWhatsapp(request, body) {
+      limitIp(request, 'checkout', 25);
+      return orderRepository(query).create(body, null);
+    },
     async requestReset(request, body) {
       limitIp(request, 'reset', 15);
       const email = normalizeEmail(body.email);
