@@ -146,4 +146,12 @@ async function checkoutFlow(t, separatePanel) {
   assert.equal(messages.length, 2);
   assert.equal(messages[1].to, email);
   assert.match(messages[1].body, /TESTE123/);
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const denied = await panelRequest('/api/login', { data: { user: 'teste', password: 'senha-incorreta' } });
+    assert.equal(denied.status, 401);
+  }
+  const blocked = await panelRequest('/api/login', { data: { user: 'teste', password } });
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.has('set-cookie'), false);
 }

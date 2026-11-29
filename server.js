@@ -32,6 +32,7 @@ const sessions = new Map();
 const attempts = new Map();
 const sessionDuration = 8 * 60 * 60 * 1000;
 const attemptWindow = 15 * 60 * 1000;
+const maxLoginAttempts = 3;
 const sessionCookie = `; Path=/; HttpOnly; SameSite=Strict${SECURE_COOKIE === 'true' ? '; Secure' : ''}`;
 const digest = value => createHash('sha256').update(value).digest();
 const adminUser = digest(ADMIN_USER.trim());
@@ -82,7 +83,7 @@ function login(request, response, body) {
   const now = Date.now();
   let attempt = attempts.get(address);
   if (!attempt || attempt.expires <= now) attempt = { count: 0, expires: now + attemptWindow };
-  if (attempt.count >= 8) throw new HttpError(429, 'Muitas tentativas. Aguarde 15 minutos.');
+  if (attempt.count >= maxLoginAttempts) throw new HttpError(429, 'Muitas tentativas. Aguarde 15 minutos.');
 
   const validUser = typeof body.user === 'string' && timingSafeEqual(digest(body.user.trim()), adminUser);
   const validPassword = typeof body.password === 'string' && timingSafeEqual(digest(body.password), adminPassword);
