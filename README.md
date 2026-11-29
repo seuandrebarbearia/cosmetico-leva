@@ -37,4 +37,8 @@ Para um teste com dados fictícios em uma rede local confiável, defina `HOST=0.
 
 Use uma hospedagem que execute Node.js 24+ e configure `DATABASE_URL` para usar a Neon. Se usar SQLite, preserve `data/` em um volume persistente ou aponte `DB_PATH` para o arquivo nesse volume. Forneça as credenciais pelas variáveis de ambiente da hospedagem. Use `SECURE_COOKIE=true` e acesse a loja e o painel por HTTPS. Use uma única instância do aplicativo para compartilhar as sessões do painel.
 
+Para usar um endereço exclusivo para o painel, direcione os dois endereços HTTPS à mesma instância do servidor Node.js. Configure `APP_PUBLIC_URL` com a origem da vitrine e `APP_ADMIN_URL` com a origem do painel, usando nomes de host distintos. O proxy deve preservar o cabeçalho `Host`. O endereço do painel redireciona para `/painel`, e as rotas administrativas ficam disponíveis nesse host. Deixe `APP_ADMIN_URL` vazio para o acesso local em um único endereço.
+
+O `render.yaml` configura um serviço web Node.js no Render com uma instância, migrações antes do deploy e verificação em `/healthz`. O plano pago permite usar as portas SMTP 465 e 587. Forneça as variáveis solicitadas no painel do Render, usando a conexão PostgreSQL e o mesmo `CUSTOMER_PIN_SECRET` das contas existentes. Adicione os dois subdomínios ao serviço e crie os registros CNAME correspondentes no Cloudflare. Use HTTPS nos dois endereços. Antes de divulgar a loja, complete um pedido de teste na vitrine, abra a confirmação por e-mail e confira o mesmo número no painel.
+
 O endereço em texto está pendente. Quando for confirmado, substitua `Endereço a confirmar` em `public/index.html`. O botão **Como chegar** já aponta para o link fornecido.

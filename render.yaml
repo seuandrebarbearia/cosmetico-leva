@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: cosmetico-leva
+    runtime: node
+    plan: 0.5c-512mb
+    numInstances: 1
+    buildCommand: npm ci --omit=dev
+    preDeployCommand: npm run db:migrate
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_VERSION
+        value: '24.15.0'
+      - key: HOST
+        value: '0.0.0.0'
+      - key: SECURE_COOKIE
+        value: 'true'
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_USER
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: CUSTOMER_PIN_SECRET
+        sync: false
+      - key: SMTP_URL
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: APP_PUBLIC_URL
+        sync: false
+      - key: APP_ADMIN_URL
+        sync: false

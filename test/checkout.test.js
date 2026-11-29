@@ -2,10 +2,14 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
+import { request as httpRequest } from 'node:http';
 import { test } from 'node:test';
 import { SMTPServer } from 'smtp-server';
 
-test('checkout, confirmação, login, painel e rastreio', { timeout: 35_000 }, async t => {
+test('checkout, confirmação, login, painel e rastreio', { timeout: 35_000 }, t => checkoutFlow(t, false));
+test('checkout e painel em endereços separados', { timeout: 35_000 }, t => checkoutFlow(t, true));
+
+async function checkoutFlow(t, separatePanel) {
   const messages = [];
   const smtp = new SMTPServer({
     authOptional: true,
@@ -32,7 +36,9 @@ test('checkout, confirmação, login, painel e rastreio', { timeout: 35_000 }, a
   const server = spawn(process.execPath, ['server.js'], {
     env: {
       ...process.env,
-      HOST: '127.0.0.1', PORT: '0', SECURE_COOKIE: 'false', APP_PUBLIC_URL: '',
+      HOST: '127.0.0.1', PORT: '0', SECURE_COOKIE: 'false',
+      APP_PUBLIC_URL: separatePanel ? 'https://loja.example.test' : '',
+      APP_ADMIN_URL: separatePanel ? 'https://painel.example.test' : '',
       DATABASE_URL: '', DB_PATH: ':memory:', ADMIN_USER: 'teste', ADMIN_PASSWORD: password,
       CUSTOMER_PIN_SECRET: randomBytes(32).toString('hex'), MAIL_FROM: 'loja@example.test',
       SMTP_URL: `smtp://127.0.0.1:${smtp.server.address().port}`,
@@ -55,21 +61,47 @@ test('checkout, confirmação, login, painel e rastreio', { timeout: 35_000 }, a
     server.once('exit', code => reject(new Error(`Servidor de teste encerrou com código ${code}`)));
   });
 
-  async function request(path, { data, cookie } = {}) {
+  function request(path, { data, cookie, panel = false } = {}) {
     const headers = { connection: 'close' };
+    if (separatePanel) headers.host = panel ? 'painel.example.test' : 'loja.example.test';
     if (cookie) headers.cookie = cookie;
     if (data !== undefined) headers['content-type'] = 'application/json';
-    const options = data === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(data) };
-    const response = await fetch(origin + path, options);
-    return new Response(await response.arrayBuffer(), { status: response.status, headers: response.headers });
+    const method = data === undefined ? 'GET' : 'POST';
+    return new Promise((resolve, reject) => {
+      const outgoing = httpRequest(origin + path, { method, headers }, async incoming => {
+        try {
+          const chunks = [];
+          for await (const chunk of incoming) chunks.push(chunk);
+          resolve(new Response(Buffer.concat(chunks), { status: incoming.statusCode, headers: incoming.headers }));
+        } catch (error) {
+          reject(error);
+        }
+      });
+      outgoing.on('error', reject);
+      outgoing.end(JSON.stringify(data));
+    });
   }
 
-  const login = await request('/api/login', { data: { user: 'teste', password } });
+  const panelRequest = (path, options) => request(path, { ...options, panel: true });
+  assert.equal((await request('/healthz')).status, 200);
+  if (separatePanel) {
+    assert.equal((await panelRequest('/healthz')).status, 200);
+    assert.equal((await panelRequest('/')).headers.get('location'), '/painel');
+    assert.equal((await panelRequest('/painel')).status, 200);
+    assert.equal((await panelRequest('/painel.js')).status, 200);
+    assert.equal((await panelRequest('/api/pedidos', { data: {} })).status, 404);
+    assert.equal((await request('/painel')).status, 404);
+    assert.equal((await request('/painel.js')).status, 404);
+    assert.equal((await request('/api/login', { data: { user: 'teste', password } })).status, 404);
+  }
+
+  const login = await panelRequest('/api/login', { data: { user: 'teste', password } });
   assert.equal(login.status, 200);
   const owner = login.headers.get('set-cookie').split(';')[0];
   assert.equal((await request('/')).status, 200);
   assert.equal((await request('/fotos/produto-059.jpg')).status, 200);
-  assert.equal((await request('/api/painel/pedidos')).status, 401);
+  assert.equal((await panelRequest('/api/painel/pedidos')).status, 401);
+  if (separatePanel) assert.equal((await request('/api/painel/pedidos', { cookie: owner })).status, 404);
 
   const email = 'cliente@example.test';
   const checkout = await request('/api/pedidos', { data: {
@@ -78,7 +110,7 @@ test('checkout, confirmação, login, painel e rastreio', { timeout: 35_000 }, a
     requestId: randomBytes(16).toString('hex'), items: [{ id: 1, quantity: 2 }, { id: 8, quantity: 1 }], total: 1,
   } });
   assert.equal(checkout.status, 202);
-  assert.deepEqual(await (await request('/api/painel/pedidos', { cookie: owner })).json(), []);
+  assert.deepEqual(await (await panelRequest('/api/painel/pedidos', { cookie: owner })).json(), []);
   assert.equal(messages.length, 1);
   assert.equal(messages[0].to, email);
   const token = messages[0].body.match(/\/confirmar-email#([a-f0-9]{64})/)?.[1];
@@ -97,16 +129,16 @@ test('checkout, confirmação, login, painel e rastreio', { timeout: 35_000 }, a
   const customer = clientLogin.headers.get('set-cookie').split(';')[0];
   const orders = await (await request('/api/cliente/pedidos', { cookie: customer })).json();
   assert.deepEqual(orders.map(({ id, total }) => ({ id, total })), [{ id: order.id, total: 57000 }]);
-  assert.equal((await (await request('/api/painel/novos', { cookie: owner })).json()).count, 1);
-  const detail = await request(`/api/painel/pedidos/${order.id}/abrir`, { data: {}, cookie: owner });
+  assert.equal((await (await panelRequest('/api/painel/novos', { cookie: owner })).json()).count, 1);
+  const detail = await panelRequest(`/api/painel/pedidos/${order.id}/abrir`, { data: {}, cookie: owner });
   assert.equal(detail.status, 200);
   const opened = await detail.json();
   assert.equal(opened.address.street, 'Rua de Teste');
   assert.equal(opened.cpf, undefined);
-  assert.equal((await (await request('/api/painel/novos', { cookie: owner })).json()).count, 0);
-  assert.equal((await request(`/painel/imprimir/${order.id}`, { cookie: owner })).status, 200);
+  assert.equal((await (await panelRequest('/api/painel/novos', { cookie: owner })).json()).count, 0);
+  assert.equal((await panelRequest(`/painel/imprimir/${order.id}`, { cookie: owner })).status, 200);
 
-  const shipment = await request(`/api/painel/pedidos/${order.id}/status`, {
+  const shipment = await panelRequest(`/api/painel/pedidos/${order.id}/status`, {
     cookie: owner, data: { status: 'enviado', carrier: 'Transportadora de teste', tracking: 'TESTE123' },
   });
   assert.equal(shipment.status, 200);
@@ -114,4 +146,4 @@ test('checkout, confirmação, login, painel e rastreio', { timeout: 35_000 }, a
   assert.equal(messages.length, 2);
   assert.equal(messages[1].to, email);
   assert.match(messages[1].body, /TESTE123/);
-});
+}

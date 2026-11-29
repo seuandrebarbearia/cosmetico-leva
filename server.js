@@ -7,10 +7,21 @@ import { HttpError } from './http.js';
 import { orderRepository } from './pedidos.js';
 import { PRODUCT_COUNT } from './public/catalogo.js';
 
-const { ADMIN_USER, ADMIN_PASSWORD, SECURE_COOKIE, HOST, PORT } = process.env;
+const { ADMIN_USER, ADMIN_PASSWORD, SECURE_COOKIE, HOST, PORT, APP_ADMIN_URL, APP_PUBLIC_URL } = process.env;
 if (!ADMIN_USER?.trim() || ADMIN_USER.trim().length > 100 ||
   !ADMIN_PASSWORD || ADMIN_PASSWORD.length < 12 || ADMIN_PASSWORD.length > 256) {
   throw new Error('Defina ADMIN_USER (até 100 caracteres) e ADMIN_PASSWORD (12 a 256 caracteres) no arquivo .env.');
+}
+
+let adminHost;
+if (APP_ADMIN_URL) {
+  const adminUrl = new URL(APP_ADMIN_URL);
+  const validProtocol = adminUrl.protocol === 'https:' || (SECURE_COOKIE !== 'true' && adminUrl.protocol === 'http:');
+  if (!APP_PUBLIC_URL || !validProtocol || adminUrl.href !== `${adminUrl.origin}/` ||
+      adminUrl.hostname === new URL(APP_PUBLIC_URL).hostname) {
+    throw new Error('Defina APP_ADMIN_URL com a origem exclusiva do painel e APP_PUBLIC_URL com a origem da loja.');
+  }
+  adminHost = adminUrl.host;
 }
 
 const query = await orderDatabase();
@@ -97,6 +108,8 @@ const staticFiles = new Map([
   ...['catalogo', 'loja', 'painel', 'interface', 'conta', 'meus-pedidos', 'confirmar-email', 'pedido-ui'].map(name => [`/${name}.js`, [`${name}.js`, 'text/javascript; charset=utf-8']]),
 ]);
 
+const sharedPanelAssets = new Set(['/estilos.css', '/catalogo.js', '/interface.js', '/pedido-ui.js']);
+
 function orderNumber(value) {
   const id = Number(value);
   if (!Number.isInteger(id) || id < 1 || id > 2_147_483_647) throw new HttpError(404, 'Pedido não encontrado.');
@@ -112,6 +125,20 @@ const server = createServer(async (request, response) => {
   try {
     const { pathname: path } = new URL(request.url, 'http://localhost');
     const { method } = request;
+    if (path === '/healthz' && method === 'GET') return json(response, 200, { ok: true });
+    if (adminHost) {
+      const onAdminHost = request.headers.host?.toLowerCase() === adminHost;
+      const panelRoute = path === '/painel' || path.startsWith('/painel/') || path === '/painel.js' ||
+        path === '/api/login' || path === '/api/logout' || path.startsWith('/api/painel/');
+      if (onAdminHost && path === '/' && (method === 'GET' || method === 'HEAD')) {
+        response.writeHead(302, { Location: '/painel' });
+        return response.end();
+      }
+      if (onAdminHost ? !panelRoute && !sharedPanelAssets.has(path) : panelRoute) {
+        throw new HttpError(404, 'Página não encontrada.');
+      }
+    }
+
     if (method === 'POST' && path === '/api/pedidos') {
       return json(response, 202, await customers.checkout(request, await readJson(request)));
     }
