@@ -2,11 +2,10 @@ services:
   - type: web
     name: cosmetico-leva
     runtime: node
-    plan: 0.5c-512mb
+    plan: free
     numInstances: 1
     buildCommand: npm ci --omit=dev
-    preDeployCommand: npm run db:migrate
-    startCommand: npm start
+    startCommand: npm run db:migrate && npm start
     healthCheckPath: /healthz
     autoDeployTrigger: checksPass
     envVars:
