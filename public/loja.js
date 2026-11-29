@@ -117,7 +117,6 @@ function renderCart() {
   }
   get('cart-empty').hidden = cart.size > 0;
   get('cart-total-line').hidden = cart.size === 0;
-  get('checkout-open').hidden = cart.size === 0;
   get('cart-total').textContent = money(quantityTotal() * UNIT_PRICE);
 }
 

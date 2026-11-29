@@ -147,31 +147,6 @@ async function checkoutFlow(t, separatePanel) {
   assert.equal(messages[1].to, email);
   assert.match(messages[1].body, /TESTE123/);
 
-  const whatsappOrder = {
-    customer: 'Cliente WhatsApp', whatsapp: '(48) 99999-9999',
-    address: { cep: '88000-000', street: 'Rua de Teste', number: '123', district: 'Centro', city: 'Florianópolis', uf: 'SC' },
-    requestId: randomBytes(16).toString('hex'), items: [{ id: 1, quantity: 2 }, { id: 8, quantity: 1 }], total: 1,
-  };
-  const invalidWhatsapp = await request('/api/pedidos/whatsapp', { data: { ...whatsappOrder, items: [] } });
-  assert.equal(invalidWhatsapp.status, 400);
-  const registration = await request('/api/pedidos/whatsapp', { data: whatsappOrder, cookie: customer });
-  assert.equal(registration.status, 201);
-  const registered = await registration.json();
-  assert.equal(registered.total, 57000);
-  assert.deepEqual(await (await request('/api/pedidos/whatsapp', { data: whatsappOrder })).json(), registered);
-  const whatsappOrders = await (await panelRequest('/api/painel/pedidos', { cookie: owner })).json();
-  assert.equal(whatsappOrders.filter(row => row.id === registered.id).length, 1);
-  const whatsappDetail = await (await panelRequest(`/api/painel/pedidos/${registered.id}`, { cookie: owner })).json();
-  assert.equal(whatsappDetail.email, null);
-  assert.equal(whatsappDetail.address.street, 'Rua de Teste');
-  assert.equal((await request(`/api/cliente/pedidos/${registered.id}`, { cookie: customer })).status, 404);
-  const whatsappShipment = await panelRequest(`/api/painel/pedidos/${registered.id}/status`, {
-    cookie: owner, data: { status: 'enviado', carrier: 'Transportadora de teste', tracking: 'WHATSAPP123' },
-  });
-  assert.equal(whatsappShipment.status, 200);
-  assert.equal((await whatsappShipment.json()).mail_status, null);
-  assert.equal(messages.length, 2);
-
   for (let attempt = 0; attempt < 3; attempt++) {
     const denied = await panelRequest('/api/login', { data: { user: 'teste', password: 'senha-incorreta' } });
     assert.equal(denied.status, 401);

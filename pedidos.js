@@ -49,7 +49,7 @@ export function checkoutData(body, email) {
   if (!/^\+?[\d(). -]{10,28}$/.test(phone) || !/^55[1-9]\d{9,10}$/.test(whatsapp)) {
     throw new HttpError(400, 'Informe um WhatsApp brasileiro com DDD.');
   }
-  if (email !== null && normalizeEmail(body.email) !== email) throw new HttpError(400, 'Confira o e-mail da conta.');
+  if (normalizeEmail(body.email) !== email) throw new HttpError(400, 'Confira o e-mail da conta.');
   if (typeof body.requestId !== 'string' || !/^[\da-f]{32}$/.test(body.requestId)) {
     throw new HttpError(400, 'Atualize a página e tente novamente.');
   }
@@ -125,11 +125,11 @@ export function orderRepository(query) {
 
   return {
     async create(body, email) {
-      const { customer, whatsapp, address: deliveryAddress, items, requestId } = checkoutData(body, email);
+      const { customer, whatsapp, address: deliveryAddress, items } = checkoutData(body, email);
       const delivery = JSON.stringify(deliveryAddress);
       const total = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
       const serialized = JSON.stringify(items);
-      const key = createHash('sha256').update(`${email ?? 'whatsapp'}:${requestId}`).digest('hex');
+      const key = createHash('sha256').update(`${email}:${body.requestId}`).digest('hex');
       const created = now();
       const initial = JSON.stringify([{ status: 'recebido', at: created }]);
       await query(`INSERT INTO pedidos (created_at, customer, whatsapp, items, total, request_id, account_email, delivery_address, status_history)
@@ -137,7 +137,7 @@ export function orderRepository(query) {
       created, customer, whatsapp, serialized, total, key, email, delivery, initial);
       const [saved] = await query('SELECT id, customer, whatsapp, items, total, account_email, delivery_address FROM pedidos WHERE request_id = ?', key);
       if (saved.account_email !== email || saved.customer !== customer || saved.whatsapp !== whatsapp || saved.items !== serialized || saved.delivery_address !== delivery) {
-        throw new HttpError(409, 'Esse envio já foi registrado com outros dados.');
+        throw new HttpError(409, 'Esse envio já foi registrado. Confira o pedido em Meus pedidos.');
       }
       return { id: saved.id, total: saved.total };
     },
